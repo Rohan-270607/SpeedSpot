@@ -1,6 +1,6 @@
 """Fetch road + nearby features from OpenStreetMap (Overpass API) and save raw JSON.
 
-Usage: python fetch.py [--bbox S W N E] [--ref "NH ?32"] [--out data/osm.json]
+Usage: python fetch.py [--area chennai|gst] [--bbox S W N E] [--ref "NH ?32"] [--out data/osm.json]
 """
 import argparse
 import json
@@ -12,6 +12,7 @@ from pathlib import Path
 
 import requests
 
+from areas import AREAS, DEFAULT_AREA
 from score import classify
 
 ENDPOINTS = [
@@ -20,8 +21,6 @@ ENDPOINTS = [
     "https://overpass.private.coffee/api/interpreter",
 ]
 USER_AGENT = "SpeedSpot-hackathon/0.1 (road-safety proof of concept; OSM data via Overpass)"
-DEFAULT_BBOX = (12.20, 79.60, 12.72, 80.02)  # south, west, north, east
-DEFAULT_REF = "NH ?32"
 RADIUS_M = 200
 
 
@@ -75,27 +74,38 @@ def post(query):
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--bbox", nargs=4, type=float, metavar=("S", "W", "N", "E"), default=DEFAULT_BBOX)
-    p.add_argument("--ref", default=DEFAULT_REF, help="regex for the road's ref tag")
+    p.add_argument("--area", choices=sorted(AREAS), default=DEFAULT_AREA, help="study area (see areas.py)")
+    p.add_argument("--bbox", nargs=4, type=float, metavar=("S", "W", "N", "E"), help="override the area's box")
+    p.add_argument("--ref", help="override the area's regex for the road's ref tag")
     p.add_argument("--extended", action="store_true",
                    help="also fetch kindergartens and villages/hamlets (experimental; saved to data/osm_extended.json)")
     p.add_argument("--out", default=None)
     a = p.parse_args()
-    bbox = tuple(a.bbox)
-    a.out = a.out or ("data/osm_extended.json" if a.extended else "data/osm.json")
+    area = AREAS[a.area]
+    bbox = tuple(a.bbox) if a.bbox else area["bbox"]
+    a.ref = a.ref or area["ref"]
+    a.out = a.out or (area["extended"] if a.extended else area["osm"])
 
     print("Fetching road ways ...")
     roads = post(roads_query(bbox, a.ref))
     ways = [e for e in roads.get("elements", []) if e.get("type") == "way"]
     if not ways:
         sys.exit("No road ways found for this bbox/ref. Check --bbox and --ref.")
-    print("Fetching nearby features ...")
-    feats = post(features_query(bbox, a.ref, extended=a.extended))
+    print("Fetching nearby features ...", flush=True)
+    for attempt in range(3):  # the public servers fail now and then
+        try:
+            feats = post(features_query(bbox, a.ref, extended=a.extended))
+            break
+        except SystemExit as exc:
+            if attempt == 2:
+                raise
+            print(f"  retrying after: {str(exc)[:120]}", flush=True)
+            time.sleep(20)
 
     out = Path(a.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps({
-        "meta": {"bbox": bbox, "ref": a.ref, "radius_m": RADIUS_M, "extended": a.extended,
+        "meta": {"area": a.area, "area_label": area["label"], "bbox": bbox, "ref": a.ref, "radius_m": RADIUS_M, "extended": a.extended,
                  "fetched_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
                  "osm_base": feats.get("osm3s", {}).get("timestamp_osm_base"),
                  "attribution": "© OpenStreetMap contributors, ODbL"},

@@ -9,20 +9,20 @@ import folium
 import streamlit as st
 
 import fake_data
+from areas import AREAS, DEFAULT_AREA
 import score
 import dossier
 import sensitivity
 
-DATA = Path(__file__).parent / "data" / "osm.json"
-DATA_EXT = Path(__file__).parent / "data" / "osm_extended.json"
-FIELD = Path(__file__).parent / "data" / "field_checks.csv"
+ROOT = Path(__file__).parent
+FIELD = ROOT / "data" / "field_checks.csv"
 PROT_STYLE = {"crossing": ("#1F7A6D", "Crossing"), "traffic_signals": ("#1F7A6D", "Signals"),
               "traffic_calming": ("#1F7A6D", "Calming")}
 RED, INK, MUTE, RULE = "#B23A1E", "#1B1C1A", "#474744", "#D4D1CA"
 NAVY, TEAL, OCHRE, SKY = "#1F3A5F", "#1F7A6D", "#B7791F", "#E8EEF4"
 E = html.escape
 
-st.set_page_config(page_title="SpeedSpot · NH 32 inspection priorities", page_icon=":material/speed:", layout="wide")
+st.set_page_config(page_title="SpeedSpot · inspection priorities", page_icon=":material/speed:", layout="wide")
 
 CSS = """<style>
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Source+Serif+4:wght@600&display=swap');
@@ -156,8 +156,7 @@ st.html(CSS)
 
 
 @st.cache_data
-def load(use_fake, extended, merge, mtime):
-    path = DATA_EXT if extended else DATA
+def load(use_fake, path, extended, merge, mtime):
     data = fake_data.load_fake() if use_fake else score.load_osm(path)
     P = score.make_params(extended=extended, merge_stops=merge)
     return (data, score.compute_spots(data, P), score.road_summary(data, params=P),
@@ -187,15 +186,16 @@ def corridor_svg(cp, sel, names):
     """Schematic strip of the whole corridor: teal = a mapped people-place within 150 m; numbers = spots."""
     L, X0, W = cp["length_km"] or 1, 28, 944
     x = lambda km: X0 + W * km / L
-    o = [f'<svg viewBox="0 0 1000 104" xmlns="http://www.w3.org/2000/svg" font-family="Inter,Arial,sans-serif">',
+    o = [f'<svg viewBox="0 0 1000 114" xmlns="http://www.w3.org/2000/svg" font-family="Inter,Arial,sans-serif">',
          f'<rect x="{X0}" y="62" width="{W}" height="8" fill="#D4D1CA"/>']
     for a_, b_ in cp["covered"]:
         o.append(f'<rect x="{x(a_):.1f}" y="60" width="{max(4, x(b_) - x(a_)):.1f}" height="12" fill="{TEAL}"/>')
-    for km in range(0, int(L) + 1, 10):
+    step = next(t for t in (1, 2, 5, 10, 20, 50) if L / t <= 8)  # about 8 ticks at most, whatever the highway length
+    for km in range(0, int(L) + 1, step):
         o.append(f'<line x1="{x(km):.1f}" y1="72" x2="{x(km):.1f}" y2="78" stroke="#5E5E5C"/>'
                  f'<text x="{x(km):.1f}" y="92" font-size="11" fill="#5E5E5C" text-anchor="middle">{km}</text>')
-    o.append(f'<text x="{X0}" y="102" font-size="11" fill="{NAVY}" font-weight="600">{E(names[0])}</text>'
-             f'<text x="{X0 + W}" y="102" font-size="11" fill="{NAVY}" font-weight="600" text-anchor="end">{E(names[1])}</text>')
+    o.append(f'<text x="{X0}" y="111" font-size="11" fill="{NAVY}" font-weight="600">{E(names[0])}</text>'
+             f'<text x="{X0 + W}" y="111" font-size="11" fill="{NAVY}" font-weight="600" text-anchor="end">{E(names[1])}</text>')
     last = {0: -99, 1: -99}
     for sp in sorted(cp["spots"], key=lambda t: t["km"]):
         px = x(sp["km"])
@@ -213,8 +213,8 @@ def corridor_svg(cp, sel, names):
                  f'<text x="{px:.1f}" y="{y + 14}" font-size="12" font-weight="600" fill="{txt}" text-anchor="middle">{sp["rank"]}</text>')
     o.append('</svg>')
     img = base64.b64encode("".join(o).encode("utf-8")).decode()
-    return ('<div class="strip"><img alt="Corridor strip: ranked spots along the highway" '
-            f'src="data:image/svg+xml;base64,{img}" style="width:100%;display:block"/><div class="cap">Corridor, km from the north end. <span style="color:#1F7A6D"><b>Teal</b></span>: '
+    return (f'<div class="strip"><img alt="Corridor strip: ranked spots along the highway" '
+            f'src="data:image/svg+xml;base64,{img}" style="width:100%;display:block"/><div class="cap">{E(cp.get("ref", "Corridor"))}, km from the {E(cp.get("start_word", "north end"))}. <span style="color:#1F7A6D"><b>Teal</b></span>: '
              'a people-place is mapped within 150 m. Grey: nothing mapped, not necessarily nothing there.</div></div>')
 
 
@@ -225,6 +225,12 @@ def osm_url(lat, lon, z=18):
 # ---------------- sidebar ----------------
 with st.sidebar:
     st.html('<div class="sb-brand">SpeedSpot<span>Inspection priorities</span></div><div class="sb-h">Data</div>')
+    have = [k for k in AREAS if (ROOT / AREAS[k]["osm"]).exists()]
+    area_key = DEFAULT_AREA if DEFAULT_AREA in have else (have[0] if have else DEFAULT_AREA)
+    if len(have) > 1:
+        area_key = st.selectbox("Study area", have, index=have.index(area_key), format_func=lambda k: AREAS[k]["menu"])
+    AREA = AREAS[area_key]
+    DATA, DATA_EXT = ROOT / AREA["osm"], ROOT / AREA["extended"]
     use_fake = st.toggle("Use FAKE demo data", value=not DATA.exists(),
                          help="A made-up road at 0°N 0°E for demos and tests. Not real.")
     extended = False
@@ -238,9 +244,9 @@ with st.sidebar:
                            "stops share a name and are within 80 m, count them as one. Off = the specified scoring.")
 active = DATA_EXT if extended else DATA
 if not use_fake and not active.exists():
-    st.error("data/osm.json not found. Run `python fetch.py` first, or switch on FAKE demo data.")
+    st.error(f"{AREA['osm']} not found. Run `python fetch.py --area {area_key}` first, or switch on FAKE demo data.")
     st.stop()
-data, spots, summary, robust = load(use_fake, extended, merge, active.stat().st_mtime if active.exists() else 0)
+data, spots, summary, robust = load(use_fake, str(active), extended, merge, active.stat().st_mtime if active.exists() else 0)
 checks = field_checks(FIELD.stat().st_mtime if FIELD.exists() else 0)
 stab = (robust or {}).get("stability", {})
 meta = data.get("meta", {})
@@ -251,7 +257,7 @@ with st.sidebar:
         n = st.slider("Spots to show", 1, len(spots), min(10, len(spots)))
     show_prot = st.toggle("Mapped crossings, signals, calming", value=True)
     show_radius = st.toggle("150 m zone around the spot", value=True)
-    zoom = st.toggle("Zoom map to the selected spot", value=False)
+    zoom = st.toggle("Zoom map to the selected spot", value=AREA["zoom"])
     with st.expander("How the score works"):
         st.html(
             "<div class='sb-text'><b>score = exposure × speed × protection</b>"
@@ -266,7 +272,7 @@ with st.sidebar:
 # ---------------- header ----------------
 snap = E(str(meta.get("fetched_utc", "?"))[:10])
 src = "FAKE DEMO DATA" if data["is_fake"] else f"OpenStreetMap snapshot {snap}"
-area = "Made-up test road" if data["is_fake"] else "NH 32 · Chengalpattu to Tindivanam"
+area = "Made-up test road" if data["is_fake"] else AREA["short"]
 unprot = sum(s["protection_factor"] == 1.0 for s in spots)
 assumed = sum(s["speed_basis"] == "assumed" for s in spots)
 cov = summary["covered_share"]
@@ -302,15 +308,24 @@ tab_map, tab_rank, tab_about = st.tabs(["Map and inspect", "Ranking", "Method an
 
 # ---------------- map & inspect ----------------
 with tab_map:
-    sel_rank = st.segmented_control("Select a spot to inspect", [s["rank"] for s in shown], default=1,
-                                    format_func=lambda r: f"{r}", key="sel")
+    ranks = [s["rank"] for s in shown]
+    if len(ranks) <= 12:
+        sel_rank = st.segmented_control("Select a spot to inspect", ranks, default=1,
+                                        format_func=lambda r: f"{r}", key="sel")
+    else:
+        sel_rank = st.selectbox("Select a spot to inspect", ranks, index=0, key="sel_box",
+                                format_func=lambda r: f"#{r}  ·  score {shown[r - 1]['score']}  ·  "
+                                                      f"{place_summary(shown[r - 1])}")
     s_sel = shown[min(sel_rank or 1, len(shown)) - 1]
     P_now = score.make_params(extended=extended, merge_stops=merge)
     ties_all = score.tie_groups(spots)
     tie_of = {r: (a_, b_, sc_) for a_, b_, sc_ in ties_all for r in range(a_, b_ + 1)}
-    cp = score.corridor_profile(data, shown, P_now)
+    nets = score.network_profile(data, shown, P_now)
+    cp = next((c for c in nets if any(sp["rank"] == s_sel["rank"] for sp in c["spots"])), None)
     if cp:
-        names = ("Chengalpattu", "Tindivanam") if (not data["is_fake"] and meta.get("ref") == "NH ?32") else ("start", "end")
+        names = AREA.get("ends", {}).get(cp["ref"]) if not data["is_fake"] else None
+        names = names or tuple(w.capitalize() for w in cp["ends"])
+        cp = dict(cp, start_word=cp["ends"][0])
         st.html(corridor_svg(cp, s_sel["rank"], names))
     left, right = st.columns([1.85, 1], gap="medium")
 
@@ -519,6 +534,18 @@ with tab_about:
                  f"OpenStreetMap via the Overpass API, snapshot taken {E(str(meta.get('fetched_utc', '?'))[:10])}: "
                  f"{len(data['roads'])} road segments ({summary['road_km']:.0f} km of carriageway, divided roads "
                  f"counted once) and {len(data['features'])} mapped features within 200 m.")
+    try:
+        with open(ROOT / AREA["crashes"], newline="", encoding="utf-8") as fh:
+            n_crash = max(0, sum(1 for _ in fh) - 1)
+    except OSError:
+        n_crash = 0
+    if n_crash == 0:
+        crash_line = "No news-reported crashes have been collected for this area yet, so the ranking has not been checked against crashes."
+    elif n_crash < 10:
+        crash_line = (f"Only {n_crash} news-reported crash{'es' if n_crash != 1 else ''} collected for this area so far, too few to test the ranking; see the README.")
+    else:
+        crash_line = (f"{n_crash} news-reported crashes, mostly placed only to a village or town. The ranking scores exposure, "
+                      "not crash history, and the check does not show that it points at where crashes happen; see the README.")
     st.html(f"""<div class="method mgrid"><div><h4>How a spot is scored</h4><ol>
 <li>Take every <b>school, college, marketplace, hospital and bus stop</b> mapped within <b>150 m</b> of the highway.</li>
 <li>Group places within <b>250 m</b> of each other into one <b>spot</b>.</li>
@@ -534,7 +561,7 @@ with tab_about:
 <li>Speeds are posted or assumed limits, not measured speeds. No traffic or crash data is in the score.</li>
 <li>Weights and the 0.5 factor are judgement, not calibrated; the stability table below shows how much that matters.</li>
 <li>On-site observations go in <code>data/field_checks.csv</code> and appear on the spot card.</li>
-<li>Crash validation: <code>validate.py</code>. A first check on 18 news-reported crashes (placed only to a village or town) is inconclusive; see the README.</li></ul>
+<li>Crash validation: <code>validate.py</code>. {crash_line}</li></ul>
 <h4 style="margin-top:18px">Data</h4><p style="margin:0">{data_line}</p></div></div>""")
     if robust:
         rows_h = "".join(

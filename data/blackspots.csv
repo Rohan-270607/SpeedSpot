@@ -1,0 +1,4 @@
+name,lat,lon,precision,source_url,source_date,note
+"Bukkathurai junction, GST Road",12.62196,79.92271,village,https://www.dtnext.in/news/tamilnadu/nhai-plans-7-fobs-between-tambaram-chengalpattu-772201,2024-03-06,"Named by NHAI as a blackspot to get a vehicular underpass. Placed at the village centre, not the junction."
+"Vedanthangal-Padalam junction",12.59353,79.9484,village,https://www.dtnext.in/news/tamilnadu/nhai-plans-7-fobs-between-tambaram-chengalpattu-772201,2024-03-06,"Named by NHAI as a blackspot to get a vehicular underpass. Placed at Padalam village; the junction itself is not located."
+"Salavadi to Melpettai, near Tindivanam",12.22617,79.6515,town,https://www.dtnext.in/news/tamilnadu/nhai-plans-7-fobs-between-tambaram-chengalpattu-772201,2024-03-06,"NHAI plans a flyover between Salavadi and Melpettai. Neither place was found in OpenStreetMap, so this is placed at Tindivanam town."

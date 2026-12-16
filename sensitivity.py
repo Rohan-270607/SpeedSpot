@@ -1,6 +1,6 @@
 """How stable is the ranking? Re-score under many plausible parameter choices and see who stays on top.
 
-Usage: python sensitivity.py [--osm data/osm.json] [--top 5] [--out data/sensitivity.csv]
+Usage: python sensitivity.py [--area chennai|gst] [--top 5] [--out data/sensitivity_chennai.csv]
 """
 import argparse
 import csv
@@ -8,6 +8,7 @@ import itertools
 import sys
 
 import score
+from areas import AREAS, DEFAULT_AREA
 
 # Each axis is a set of alternatives to the default; every combination is scored.
 WEIGHT_SETS = {
@@ -75,12 +76,16 @@ def analyse(data, top=5, extended=False, merge_stops=False):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--osm", default="data/osm.json")
+    ap.add_argument("--area", choices=sorted(AREAS), default=DEFAULT_AREA)
+    ap.add_argument("--osm")
     ap.add_argument("--top", type=int, default=5)
-    ap.add_argument("--out", default="data/sensitivity.csv")
+    ap.add_argument("--out")
     ap.add_argument("--merge-stops", action="store_true", help="count opposite-direction twin bus stops once")
     ap.add_argument("--extended", action="store_true", help="include kindergarten/settlement (use with osm_extended.json)")
     a = ap.parse_args()
+    area = AREAS[a.area]
+    a.osm = a.osm or (area["extended"] if a.extended else area["osm"])
+    a.out = a.out or area["sensitivity"]
     res = analyse(score.load_osm(a.osm), a.top, a.extended, a.merge_stops)
     if not res:
         sys.exit("No spots to analyse.")

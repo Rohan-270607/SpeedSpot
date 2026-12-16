@@ -1,4 +1,4 @@
-"""Add one crash from a news report to data/crashes.csv, with checks. Never invents data.
+"""Add one crash from a news report to the area's crashes file (data/crashes_chennai.csv; --area gst for the older GST file), with checks. Never invents data.
 
 Find coordinates (sends only the place text you type to OpenStreetMap's Nominatim; check results on a map!):
     python add_crash.py --search "Melmaruvathur, Tamil Nadu"
@@ -19,9 +19,10 @@ from pathlib import Path
 import requests
 
 import score
+from areas import AREAS, DEFAULT_AREA
 from validate import TIER_RADIUS
 
-FIELDS = ["lat", "lon", "date", "source_url", "place", "precision", "date_basis"]
+FIELDS = ["lat", "lon", "date", "source_url", "place", "precision", "date_basis", "source"]  # source: outlet name, used when only the outlet is known
 PRECISIONS = tuple(TIER_RADIUS)
 DATE_BASES = ("crash", "article")
 UA = "SpeedSpot-hackathon/0.1 (road-safety proof of concept)"
@@ -96,15 +97,17 @@ def problems(row, rows, osm):
         errs.append(f"precision must be one of {', '.join(PRECISIONS)}")
     if (row.get("date_basis") or "crash") not in DATE_BASES:
         errs.append(f"date_basis must be one of {', '.join(DATE_BASES)}")
-    if not str(row.get("source_url", "")).startswith(("http://", "https://")):
-        errs.append("source_url must be the http(s) link of the news report")
-    if any(r["source_url"] == row["source_url"] and r["date"] == row["date"] and
+    if not str(row.get("source_url", "")).startswith(("http://", "https://")) and not str(row.get("source", "")).strip():
+        errs.append("source_url must be the http(s) link of the news report (or give the outlet name in source)")
+    if row.get("source_url") and any(r["source_url"] == row["source_url"] and r["date"] == row["date"] and
            abs(float(r["lat"]) - lat) < 1e-4 and abs(float(r["lon"]) - lon) < 1e-4 for r in rows):
         errs.append("duplicate of an existing row")
     return errs, (lat, lon)
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
     ap = argparse.ArgumentParser()
     ap.add_argument("--search")
     ap.add_argument("--check", action="store_true")
@@ -113,13 +116,16 @@ def main():
     ap.add_argument("--date")
     ap.add_argument("--url")
     ap.add_argument("--place", default="", help="the place name as the report words it")
-    ap.add_argument("--precision", default="exact", help="exact | village | town: how precisely the report places the crash")
+    ap.add_argument("--precision", default="exact", help="exact | landmark | village | town: how precisely the report places the crash (landmark = a named flyover, junction or toll plaza)")
     ap.add_argument("--date-basis", default="crash", help="crash: the crash date is stated or certain; article: only the article date is known")
     ap.add_argument("--snap", action="store_true", help="move the point to the nearest point on the highway (for village/town rows)")
     ap.add_argument("--force", action="store_true", help="add even if far from the road")
-    ap.add_argument("--csv", default="data/crashes.csv")
-    ap.add_argument("--osm", default="data/osm.json")
+    ap.add_argument("--area", choices=sorted(AREAS), default=DEFAULT_AREA)
+    ap.add_argument("--csv")
+    ap.add_argument("--osm")
     a = ap.parse_args()
+    a.csv = a.csv or AREAS[a.area]["crashes"]
+    a.osm = a.osm or AREAS[a.area]["osm"]
     if a.search:
         return search(a.search)
     rows = read(a.csv)

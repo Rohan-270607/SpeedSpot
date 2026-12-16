@@ -1,6 +1,6 @@
 """Compare real crash locations with the top-10 spots, against a length-based random baseline.
 
-data/crashes.csv columns: lat,lon,date,source_url[,place,precision,date_basis]  (precision: exact|village|town; never invent rows).
+data/crashes.csv columns: lat,lon,date,source_url[,place,precision,date_basis]  (precision: exact|landmark|village|town; never invent rows).
 """
 import argparse
 import csv
@@ -8,10 +8,11 @@ import math
 import sys
 
 import score
+from areas import AREAS, DEFAULT_AREA
 
 RADIUS_M = 300
-# Search radius by how precisely a news report places the crash (exact point / named village / named town).
-TIER_RADIUS = {"exact": RADIUS_M, "village": 1500, "town": 3000}
+# Search radius by how precisely a news report places the crash (exact point / named flyover or junction / named village / named town).
+TIER_RADIUS = {"exact": RADIUS_M, "landmark": 500, "village": 1500, "town": 3000}  # landmark: a named flyover, junction or toll plaza
 
 
 def wilson(k, n, z=1.96):
@@ -30,10 +31,13 @@ def binom_p_at_least(k, n, p):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--osm", default="data/osm.json")
-    ap.add_argument("--crashes", default="data/crashes.csv")
+    ap.add_argument("--area", choices=sorted(AREAS), default=DEFAULT_AREA)
+    ap.add_argument("--osm")
+    ap.add_argument("--crashes")
     ap.add_argument("--top", type=int, default=10)
     a = ap.parse_args()
+    a.osm = a.osm or AREAS[a.area]["osm"]
+    a.crashes = a.crashes or AREAS[a.area]["crashes"]
 
     data = score.load_osm(a.osm)
     top = score.compute_spots(data)[: a.top]
@@ -63,7 +67,7 @@ def main():
     print(f"Top {len(top)} spots")
     print(f"Random baseline (share of road length within {RADIUS_M} m of those spots): {baseline_at(RADIUS_M):.1%}")
     if not rows:
-        print("\nTODO: data/crashes.csv has no rows. Fill it from news reports (lat,lon,date,source_url), "
+        print(f"\nTODO: {a.crashes} has no rows. Fill it from news reports (lat,lon,date,source_url), "
               "then re-run. No crash result can be reported until then.")
         return
     road_xy = [[proj.xy(*p) for p in r["coords"]] for r in data["roads"]]
@@ -99,7 +103,7 @@ def main():
     print("\nNote: news-reported crashes skew to fatal/major ones and busy places; this checks the ranking against "
           "reported crashes, not against all crashes.")
     if any(not r[2] for r in rows):
-        print("Warning: some rows have no source_url.")
+        print("Note: some rows have only an outlet name (source), no article link. TODO: add the links.")
 
 
 if __name__ == "__main__":

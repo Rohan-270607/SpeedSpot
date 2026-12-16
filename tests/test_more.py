@@ -103,7 +103,7 @@ def test_validate_end_to_end(tmp_path):
     top = score.compute_spots(d)[0]
     f = tmp_path / "c.csv"
     f.write_text(f"lat,lon,date,source_url\n{top['lat']},{top['lon']},2025-01-01,https://example.test/fake-test-row\n")
-    out = subprocess.run([sys.executable, str(ROOT / "validate.py"), "--crashes", str(f)], cwd=ROOT,
+    out = subprocess.run([sys.executable, str(ROOT / "validate.py"), "--area", "gst", "--crashes", str(f)], cwd=ROOT,
                          capture_output=True, text=True).stdout
     assert "Crashes: 1; within 300 m of a top spot: 1" in out and "Caution" in out
 
@@ -126,7 +126,7 @@ def test_place_level_rows_use_wider_radius_and_snap(tmp_path):
     f.write_text("lat,lon,date,source_url,place,precision,date_basis\n"
                  f"{top['lat'] + 0.01},{top['lon']},2025-01-01,https://example.test/fake-a,x,exact,crash\n"
                  f"{top['lat'] + 0.01},{top['lon']},2025-01-01,https://example.test/fake-b,y,village,crash\n")
-    out = subprocess.run([sys.executable, str(ROOT / "validate.py"), "--crashes", str(f)], cwd=ROOT,
+    out = subprocess.run([sys.executable, str(ROOT / "validate.py"), "--area", "gst", "--crashes", str(f)], cwd=ROOT,
                          capture_output=True, text=True).stdout
     assert "Crashes: 1; within 300 m of a top spot: 0" in out
     assert "to a village: 1; within 1500 m of a top spot: 1" in out
@@ -149,3 +149,127 @@ def test_real_crash_rows_are_labelled_and_sourced():
     for r in rows:
         assert r["precision"] in validate.TIER_RADIUS and r["date_basis"] in ("crash", "article")
         assert r["place"] and r["source_url"].startswith("http")
+
+
+# ---- stretch-level check (segments.py) ----
+import segments  # noqa: E402
+
+
+class _Net:
+    refs = {"A": 20.0}
+
+    def locate(self, lat, lon):
+        return "A", lat  # in these tests "lat" is simply the position along the highway
+
+
+def test_spearman_and_midranks():
+    assert segments.midranks([10, 20, 20, 30]) == [1.0, 2.5, 2.5, 4.0]
+    assert segments.spearman([1, 2, 3, 4], [10, 20, 30, 40]) == pytest.approx(1.0)
+    assert segments.spearman([1, 2, 3, 4], [4, 3, 2, 1]) == pytest.approx(-1.0)
+    assert segments.spearman([1, 1, 1], [1, 2, 3]) is None  # no variation
+
+
+def test_stretch_check_detects_agreement_and_chance():
+    spots = [{"ref": "A", "rank": 1, "score": 3.0, "km": 2.0}, {"ref": "A", "rank": 2, "score": 2.0, "km": 12.0}]
+    near = segments.stretch_check(_Net(), spots, [("A", 1.5), ("A", 2.5), ("A", 12.5), ("A", 11.0)], 5, perms=500)
+    assert near["bins"] == 4 and near["bins_with_spot"] == 2 and near["in_spot_bins"] == 4
+    assert near["rho"] > 0.5
+    far = segments.stretch_check(_Net(), spots, [("A", 7.0), ("A", 8.0), ("A", 17.0), ("A", 18.0)], 5, perms=500)
+    assert far["in_spot_bins"] == 0 and far["rho"] < 0
+
+
+def test_stretches_are_per_highway():
+    class Two:
+        refs = {"A": 10.0, "B": 10.0}
+    spots = [{"ref": "A", "rank": 1, "score": 1.0, "km": 1.0}]
+    r = segments.stretch_check(Two(), spots, [("B", 1.0), ("B", 2.0), ("A", 1.5)], 5, perms=100)
+    assert r["bins"] == 4 and r["in_spot_bins"] == 1  # a crash at km 1 of B is not in A's spot stretch
+
+
+def test_near_share_and_blackspot_rows():
+    spots = [{"ref": "A", "rank": 1, "score": 1.0, "km": 5.0}]
+    assert segments.near_share(_Net(), spots, near_km=2.0) == pytest.approx(4.1 / 20.1, abs=0.03)
+    rows = segments.blackspot_rows(_Net(), spots, [{"name": "x", "lat": 6.0, "lon": 0, "precision": "village"}],
+                                   [("A", 5.5), ("A", 15.0)], near_km=3)
+    assert rows[0]["nearest_rank"] == 1 and rows[0]["nearest_km_away"] == pytest.approx(1.0) and rows[0]["crashes_within"] == 1
+
+
+def test_network_covers_each_highway_and_segments_cli():
+    d = score.load_osm(ROOT / "data" / "osm.json")
+    net = segments.Network(d)
+    assert set(net.refs) == {"NH 32"} and 50 < net.refs["NH 32"] < 90
+    assert net.locate(12.68, 79.98)[1] < net.locate(12.23, 79.65)[1]  # Chengalpattu is the north end, Tindivanam the south
+    out = subprocess.run([sys.executable, str(ROOT / "segments.py"), "--area", "gst", "--perms", "200"], cwd=ROOT,
+                         capture_output=True, text=True)
+    assert out.returncode == 0 and "black spots" in out.stdout and "Caution: four stretch sizes" in out.stdout
+
+
+def test_blackspots_are_sourced():
+    rows = list(csv.DictReader(open(ROOT / "data" / "blackspots.csv", encoding="utf-8")))
+    assert rows and all(r["source_url"].startswith("http") and r["precision"] in validate.TIER_RADIUS for r in rows)
+
+
+# ---- study areas (Chennai network) ----
+import areas  # noqa: E402
+
+
+def test_areas_point_at_existing_or_documented_files():
+    assert areas.DEFAULT_AREA in areas.AREAS
+    for key, a in areas.AREAS.items():
+        assert len(a["bbox"]) == 4 and a["bbox"][0] < a["bbox"][2] and a["bbox"][1] < a["bbox"][3]
+        assert a["osm"].startswith("data/") and a["crashes"].startswith("data/")
+        assert (ROOT / a["crashes"]).exists()  # the crash file always exists (possibly header-only)
+
+
+def test_road_label_and_network_profile_on_chennai_data():
+    assert score.road_label("NH48") == "NH 48" and score.road_label("nh 48;NH 44") == "NH 48"
+    assert score.road_label(None) == "Unnamed road"
+    p = ROOT / "data" / "osm_chennai.json"
+    if not p.exists():
+        pytest.skip("Chennai snapshot not fetched")
+    d = score.load_osm(p)
+    spots = score.compute_spots(d)
+    net = score.network_profile(d, spots)
+    assert len(net) >= 3
+    assert sum(len(c["spots"]) for c in net) == len(spots)  # every spot sits on exactly one highway
+    assert all(c["ref"].startswith("NH ") and c["length_km"] > 5 for c in net)
+    assert min(sp["rank"] for sp in net[0]["spots"]) == 1  # sorted by best rank
+
+
+def test_app_area_switch_smoke():
+    from streamlit.testing.v1 import AppTest
+    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=120).run()
+    assert not at.exception
+    sel = [s for s in at.sidebar.selectbox if s.label == "Study area"]
+    if sel and len(sel[0].options) > 1:
+        other = [o for o in sel[0].options if o != sel[0].value][0]
+        sel[0].set_value(other).run()
+        assert not at.exception
+
+
+def test_grid_nearest_road_matches_exhaustive_search():
+    import random
+    rng = random.Random(7)
+    ways = [[(rng.uniform(-5000, 5000), rng.uniform(-5000, 5000)) for _ in range(rng.randint(2, 6))] for _ in range(40)]
+    ways.append(list(ways[0]))  # a duplicate way: equal distances must resolve to the lower index, as before
+
+    def brute(p):
+        best = (float("inf"), -1)
+        for i, pts in enumerate(ways):
+            for a, b in zip(pts, pts[1:]):
+                d = score._seg_dist(p, a, b)
+                if d < best[0]:
+                    best = (d, i)
+        return best
+    for _ in range(300):
+        p = (rng.uniform(-9000, 9000), rng.uniform(-9000, 9000))
+        assert score.nearest_road(p, ways) == pytest.approx(brute(p))
+    assert score.nearest_road((0, 0), []) == (float("inf"), -1)
+
+
+def test_chennai_crash_rows_are_sourced_and_labelled():
+    rows = list(csv.DictReader(open(ROOT / "data" / "crashes_chennai.csv", encoding="utf-8")))
+    for r in rows:
+        assert r["source_url"].startswith("http") or r.get("source", "").strip()  # a link, or at least the outlet
+        assert r["precision"] in validate.TIER_RADIUS and r["date_basis"] in ("crash", "article") and r["place"]
+        assert (ROOT / "data" / "crashes_chennai.csv").exists()

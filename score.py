@@ -65,14 +65,59 @@ def _seg_dist(p, a, b):
     return math.hypot(p[0] - (ax + t * dx), p[1] - (ay + t * dy))
 
 
-def nearest_road(p, ways_xy):
-    """Return (distance_m, way_index) of the closest road segment to point p (x, y)."""
-    best = (float("inf"), -1)
-    for i, pts in enumerate(ways_xy):
+_INDEX_CELL_M = 400
+_index_cache = {}
+
+
+def _road_index(ways_xy):
+    """Grid of road segments, so a nearest-road query looks at a few cells instead of every segment.
+    Cached per road list (the list is kept alive by the cache entry, so its id cannot be reused)."""
+    hit = _index_cache.get(id(ways_xy))
+    if hit is not None and hit[0] is ways_xy:
+        return hit[1]
+    cell = _INDEX_CELL_M
+    grid = {}
+    for wi, pts in enumerate(ways_xy):
         for a, b in zip(pts, pts[1:]):
-            d = _seg_dist(p, a, b)
-            if d < best[0]:
-                best = (d, i)
+            x0, x1 = sorted((int(a[0] // cell), int(b[0] // cell)))
+            y0, y1 = sorted((int(a[1] // cell), int(b[1] // cell)))
+            for cx in range(x0, x1 + 1):
+                for cy in range(y0, y1 + 1):
+                    grid.setdefault((cx, cy), []).append((wi, a, b))
+    if len(_index_cache) > 8:
+        _index_cache.clear()
+    _index_cache[id(ways_xy)] = (ways_xy, grid)
+    return grid
+
+
+def nearest_road(p, ways_xy):
+    """Return (distance_m, way_index) of the closest road segment to point p (x, y).
+    Same answer as checking every segment (ties go to the lower way index), found with a grid search."""
+    grid = _road_index(ways_xy)
+    if not grid:
+        return (float("inf"), -1)
+    cell = _INDEX_CELL_M
+    cx, cy = int(p[0] // cell), int(p[1] // cell)
+    xs = [k[0] for k in grid]
+    ys = [k[1] for k in grid]
+    max_r = max(abs(cx - min(xs)), abs(cx - max(xs)), abs(cy - min(ys)), abs(cy - max(ys))) + 1
+    best = (float("inf"), -1)
+    r = 0
+    while r <= max_r:
+        if r == 0:
+            ring = [(cx, cy)]
+        else:
+            ring = [(cx + dx, cy + dy) for dx in range(-r, r + 1) for dy in (-r, r)] + \
+                   [(cx + dx, cy + dy) for dy in range(-r + 1, r) for dx in (-r, r)]
+        for key in ring:
+            for wi, a, b in grid.get(key, ()):
+                d = _seg_dist(p, a, b)
+                if (d, wi) < best:
+                    best = (d, wi)
+        # every segment not yet seen lies in a farther ring, at least r*cell away
+        if best[1] >= 0 and best[0] <= r * cell:
+            break
+        r += 1
     return best
 
 
@@ -215,13 +260,25 @@ def compute_spots(data, params=None):
             parent[i] = parent[parent[i]]
             i = parent[i]
         return i
-    for i in range(len(people)):
-        for j in range(i + 1, len(people)):
-            if math.dist(people[i]["xy"], people[j]["xy"]) <= P["cluster_radius"]:
-                parent[find(i)] = find(j)
+    cr = P["cluster_radius"]
+    cgrid = {}
+    for i, p in enumerate(people):
+        cgrid.setdefault((int(p["xy"][0] // cr), int(p["xy"][1] // cr)), []).append(i)
+    for i, p in enumerate(people):
+        gx, gy = int(p["xy"][0] // cr), int(p["xy"][1] // cr)
+        for dx in (-1, 0, 1):
+            for dy in (-1, 0, 1):
+                for j in cgrid.get((gx + dx, gy + dy), ()):
+                    if j > i and math.dist(p["xy"], people[j]["xy"]) <= cr:
+                        parent[find(i)] = find(j)
     groups = {}
     for i, p in enumerate(people):
         groups.setdefault(find(i), []).append(p)
+
+    pr = P["protection_radius"]
+    pgrid = {t: {} for t in PROTECTION_TYPES}
+    for q in prot:
+        pgrid[q["type"]].setdefault((int(q["xy"][0] // pr), int(q["xy"][1] // pr)), []).append(q)
 
     spots = []
     for members in groups.values():
@@ -246,7 +303,9 @@ def compute_spots(data, params=None):
 
         protection = {}
         for t in PROTECTION_TYPES:
-            near = [p for p in prot if p["type"] == t and math.dist(p["xy"], (cx, cy)) <= P["protection_radius"]]
+            gx, gy = int(cx // pr), int(cy // pr)
+            near = [q for dx in (-1, 0, 1) for dy in (-1, 0, 1) for q in pgrid[t].get((gx + dx, gy + dy), ())
+                    if math.dist(q["xy"], (cx, cy)) <= pr]
             protection[t] = f"{len(near)} within {P['protection_radius']} m" if near else "not mapped"
         protected = any(v != "not mapped" for v in protection.values())
         pf = P["protection_factor"] if protected else 1.0
@@ -366,14 +425,10 @@ def tie_groups(spots):
     return out
 
 
-def corridor_profile(data, spots, params=None):
-    """Position of each spot along the corridor (km, straight-line axis; the start is the north end, or the west end
-    for an east-west road) and the stretches where a people-place is mapped within the people radius.
-    Used for the corridor strip; it is a schematic, not a road chainage."""
-    P = params or make_params()
-    if not data["roads"] or not spots:
-        return None
-    proj, ways_xy, feats = _prepare(data)
+def corridor_axis(ways_xy):
+    """Straight-line axis of the road (principal axis of its points). Returns (t_of, t0, t1): t_of maps an (x, y)
+    point in metres to its distance along the axis, which runs north to south (or west to east); t0..t1 is the
+    extent of the road. Shared by the corridor strip and the stretch-level crash check."""
     pts = [p for w in ways_xy for p in w]
     n = len(pts)
     mx, my = sum(p[0] for p in pts) / n, sum(p[1] for p in pts) / n
@@ -383,10 +438,21 @@ def corridor_profile(data, spots, params=None):
     ang = 0.5 * math.atan2(2 * sxy, sxx - syy)
     u = (math.cos(ang), math.sin(ang))
     if u[1] > 1e-9 or (abs(u[1]) <= 1e-9 and u[0] < 0):
-        u = (-u[0], -u[1])  # increasing t runs north to south (or west to east)
+        u = (-u[0], -u[1])
     t_of = lambda p: p[0] * u[0] + p[1] * u[1]
     ts = [t_of(p) for p in pts]
-    t0, t1 = min(ts), max(ts)
+    return t_of, min(ts), max(ts)
+
+
+def corridor_profile(data, spots, params=None):
+    """Position of each spot along the corridor (km, straight-line axis; the start is the north end, or the west end
+    for an east-west road) and the stretches where a people-place is mapped within the people radius.
+    Used for the corridor strip; it is a schematic, not a road chainage."""
+    P = params or make_params()
+    if not data["roads"] or not spots:
+        return None
+    proj, ways_xy, feats = _prepare(data)
+    t_of, t0, t1 = corridor_axis(ways_xy)
     km = lambda t: (t - t0) / 1000
     W = P["weights"]
     iv = sorted((max(0.0, km(t_of(f["xy"]) - P["people_radius"])), min((t1 - t0) / 1000, km(t_of(f["xy"]) + P["people_radius"])))
@@ -399,3 +465,56 @@ def corridor_profile(data, spots, params=None):
             merged.append([a, b])
     return {"length_km": (t1 - t0) / 1000, "covered": merged,
             "spots": [{"rank": s["rank"], "score": s["score"], "km": km(t_of(proj.xy(s["lat"], s["lon"])))} for s in spots]}
+
+
+def road_label(ref):
+    """'NH48' / 'nh 48;NH 44' -> 'NH 48' (first ref only); no ref -> 'Unnamed road'."""
+    import re
+    if not ref:
+        return "Unnamed road"
+    first = ref.split(";")[0].strip().upper()
+    return re.sub(r"^([A-Z]+)\s*(\d)", r"\1 \2", first)
+
+
+def network_profile(data, spots, params=None):
+    """One corridor per named highway (NH 48, NH 16 ...): its length along a straight-line axis, the stretches with a
+    mapped people-place, and where each ranked spot sits. Spots are assigned to the highway they are nearest to.
+    Returns a list sorted by the best spot rank. A schematic, not chainage."""
+    P = params or make_params()
+    if not data["roads"] or not spots:
+        return []
+    proj, ways_xy, feats = _prepare(data)
+    groups = {}
+    for i, r in enumerate(data["roads"]):
+        groups.setdefault(road_label(r.get("ref")), []).append(i)
+    axes = {}
+    for label, idx in groups.items():
+        t_of, t0, t1 = corridor_axis([ways_xy[i] for i in idx])
+        vertical = abs(t_of((0.0, 1.0)) - t_of((0.0, 0.0))) >= abs(t_of((1.0, 0.0)) - t_of((0.0, 0.0)))
+        axes[label] = (t_of, t0, t1, ("north end", "south end") if vertical else ("west end", "east end"))
+    way_label = {i: lab for lab, idx in groups.items() for i in idx}
+    W = P["weights"]
+    out = {lab: {"ref": lab, "length_km": (a[2] - a[1]) / 1000, "ends": a[3], "covered": [], "spots": []}
+           for lab, a in axes.items()}
+    iv = {lab: [] for lab in axes}
+    for f in feats:
+        if f["type"] in W and f["road_dist"] is not None and f["road_dist"] <= P["people_radius"]:
+            lab = way_label[nearest_road(f["xy"], ways_xy)[1]]
+            t_of, t0, t1, _ = axes[lab]
+            t = t_of(f["xy"])
+            iv[lab].append((max(0.0, (t - P["people_radius"] - t0) / 1000), min((t1 - t0) / 1000, (t + P["people_radius"] - t0) / 1000)))
+    for lab, lst in iv.items():
+        merged = []
+        for a, b in sorted(lst):
+            if merged and a <= merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], b)
+            else:
+                merged.append([a, b])
+        out[lab]["covered"] = merged
+    for s in spots:
+        xy = proj.xy(s["lat"], s["lon"])
+        lab = way_label[nearest_road(xy, ways_xy)[1]]
+        t_of, t0, _, _ = axes[lab]
+        out[lab]["spots"].append({"rank": s["rank"], "score": s["score"], "km": (t_of(xy) - t0) / 1000})
+    res = [c for c in out.values() if c["spots"]]
+    return sorted(res, key=lambda c: min(sp["rank"] for sp in c["spots"]))

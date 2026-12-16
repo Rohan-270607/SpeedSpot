@@ -1,0 +1,16 @@
+lat,lon,date,source_url,place,precision,date_basis,source
+12.69321,79.96490,2022-06-12,,Chennai-Bengaluru highway near Chengalpattu,town,crash,DT Next
+12.96320,79.94688,2022-06-13,,"GST Road near Molachur, Sriperumbudur, Kancheepuram district",town,crash,DT Next
+12.69321,79.96490,2023-02-03,,"Trichy-Chennai highway (GST Road), Chengalpattu",town,article,DT Next
+12.96320,79.94688,2023-05-25,,Chennai-Bangalore highway near Sriperumbudur (exact spot not named),town,article,DT Next
+12.87303,79.70291,2023-08-05,,"White Gate junction, Chennai-Bangalore highway, near Kancheepuram",town,article,DT Next
+12.82062,80.03707,2023-08-11,,"GST Road at Potheri, near Maraimalai Nagar, Chengalpattu district",village,crash,LatestLY
+12.76316,80.00403,2025-04-01,,"GST Road, Singaperumal Koil, Chengalpattu district",village,crash,Lokmat Times
+12.72028,79.98108,2025-05-29,,"GST Road near Pulipakkam, Chengalpattu district",village,crash,Lokmat Times
+12.96320,79.94688,2026-01-30,,Chennai-Bengaluru highway near Sriperumbudur,town,crash,DT Next
+13.24608,80.15361,2026-06-08,,"Karanodai flyover, near Red Hills, Tiruvallur district",village,article,Medical Dialogues
+12.96320,79.94688,2021-02-28,,"VRP Chatram near Sriperumbudur, Chennai-Bengaluru highway",town,article,DT Next
+12.87303,79.70291,2023-06-03,,"Sitherimedu near Kancheepuram, Chennai-Bengaluru highway",town,article,DT Next
+12.67043,79.95858,2026-09-21,,"Near Palaveli, Tiruchy-Chennai highway, Chengalpattu",village,crash,DT Next
+13.06120,80.13860,2025-09-17,https://www.dinamalar.com/news/tamil-nadu-district-news-chennai/two-killed-in-it-employees-reckless-driving-incident-seven-vehicles-damaged-in-outer-ring-road/4034792,"Outer Ring Road, Porur to Velappanchavadi (car stopped at Velappanchavadi signal)",village,article,
+13.06087,80.15267,2024-09-17,https://www.puthiyathalaimurai.com/tamilnadu/chennai-auto-driver-dies-in-accident-by-government-bus,"Vanagaram, Odamanagar, near Madhuravoyal bypass",village,article,
