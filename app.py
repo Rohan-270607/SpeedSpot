@@ -534,7 +534,7 @@ with tab_about:
 <li>Speeds are posted or assumed limits, not measured speeds. No traffic or crash data is in the score.</li>
 <li>Weights and the 0.5 factor are judgement, not calibrated; the stability table below shows how much that matters.</li>
 <li>On-site observations go in <code>data/field_checks.csv</code> and appear on the spot card.</li>
-<li>Crash validation: <code>validate.py</code>, once <code>data/crashes.csv</code> has real rows.</li></ul>
+<li>Crash validation: <code>validate.py</code>. A first check on 18 news-reported crashes (placed only to a village or town) is inconclusive; see the README.</li></ul>
 <h4 style="margin-top:18px">Data</h4><p style="margin:0">{data_line}</p></div></div>""")
     if robust:
         rows_h = "".join(

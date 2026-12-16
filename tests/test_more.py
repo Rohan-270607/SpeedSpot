@@ -115,3 +115,37 @@ def test_app_smoke_real_fake_and_extended():
     assert not at.warning  # real data, no fake/extended warning
     at.sidebar.toggle[0].set_value(True).run()
     assert not at.exception and any("FAKE" in w.value for w in at.warning)
+
+
+def test_place_level_rows_use_wider_radius_and_snap(tmp_path):
+    d = score.load_osm(ROOT / "data" / "osm.json")
+    top = score.compute_spots(d)[0]
+    osm = str(ROOT / "data" / "osm.json")
+    # a point about 1.1 km off the top spot: a miss at 300 m (exact) but a hit at 1500 m (village)
+    f = tmp_path / "c.csv"
+    f.write_text("lat,lon,date,source_url,place,precision,date_basis\n"
+                 f"{top['lat'] + 0.01},{top['lon']},2025-01-01,https://example.test/fake-a,x,exact,crash\n"
+                 f"{top['lat'] + 0.01},{top['lon']},2025-01-01,https://example.test/fake-b,y,village,crash\n")
+    out = subprocess.run([sys.executable, str(ROOT / "validate.py"), "--crashes", str(f)], cwd=ROOT,
+                         capture_output=True, text=True).stdout
+    assert "Crashes: 1; within 300 m of a top spot: 0" in out
+    assert "to a village: 1; within 1500 m of a top spot: 1" in out
+    lat, lon = add_crash.snap(top["lat"] + 0.02, top["lon"] + 0.02, osm)
+    proj = score.make_proj(d["roads"])
+    ways = [[proj.xy(*p) for p in r["coords"]] for r in d["roads"]]
+    assert score.nearest_road(proj.xy(lat, lon), ways)[0] < 2
+
+
+def test_add_crash_precision_checks():
+    osm = str(ROOT / "data" / "osm.json")
+    ok = {"lat": "12.5", "lon": "79.9", "date": "2025-02-01", "source_url": "https://x.test/b"}
+    assert any("precision" in e for e in add_crash.problems(dict(ok, precision="roughly"), [], osm)[0])
+    assert any("date_basis" in e for e in add_crash.problems(dict(ok, date_basis="guess"), [], osm)[0])
+    assert add_crash.problems(dict(ok, precision="village", date_basis="article"), [], osm)[0] == []
+
+
+def test_real_crash_rows_are_labelled_and_sourced():
+    rows = list(csv.DictReader(open(ROOT / "data" / "crashes.csv", encoding="utf-8")))
+    for r in rows:
+        assert r["precision"] in validate.TIER_RADIUS and r["date_basis"] in ("crash", "article")
+        assert r["place"] and r["source_url"].startswith("http")

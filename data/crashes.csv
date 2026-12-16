@@ -1,1 +1,19 @@
-lat,lon,date,source_url
+lat,lon,date,source_url,place,precision,date_basis
+12.43165,79.83205,2018-01-16,https://www.dtnext.in/city/2018/01/16/five-killed-in-road-accidents,"Melmaruvathur, Chennai-Tiruchy NH",village,article
+12.51039,79.88288,2018-04-12,https://www.dtnext.in/city/2018/04/12/3-killed-as-two-lorries-collide-on-gst-road,"near Maduranthakam bus depot, GST Road",town,crash
+12.40723,79.81732,2019-08-12,https://www.dtnext.in/news/chennai/multiple-collision-hits-traffic-on-gst-road-15-injured,"near Acharapakkam, GST Road",village,crash
+12.51039,79.88288,2019-08-28,https://www.dtnext.in/city/2019/08/28/driver-dies-as-pvt-company-bus-rams-lorry-on-gst-road,"Kallapuran village near Madurantakam, GST Road",town,article
+12.40723,79.81732,2022-07-08,https://www.dtnext.in/tamilnadu/2022/07/08/6-die-over-10-injured-as-govt-bus-rams-lorry-near-acharapakkam,"near Acharapakkam, National Highway",village,crash
+12.40723,79.81732,2023-02-13,https://www.dtnext.in/news/chennai/3-dead-after-auto-rams-into-lorryparked-on-nh-near-acharapakkam,"near Acharapakkam, Trichy-Chennai NH",village,crash
+12.59660,79.91960,2023-03-03,https://www.dtnext.in/amp/story/news/chennai/2-die-after-car-rams-lorry-on-nh-near-maduranthakam,"near Padalam, Tiruchy-Chennai NH",village,crash
+12.51039,79.88288,2024-03-12,https://udayavani.com/english-news/four-students-travelling-on-bus-footboard-killed-in-tn-road-accident,"near Maduranthakam, Chennai-Tiruchirappalli NH",town,crash
+12.51039,79.88288,2024-05-16,https://www.newsonair.gov.in/tamil-nadu-four-persons-killed-in-road-accident-at-madurantakam-in-chengalpet,"Madurantakam, Chennai-Trichy Highway",town,crash
+12.59660,79.91960,2024-06-07,https://www.dtnext.in/amp/story/news/chennai/7-year-old-boy-among-two-killed-in-car-lorry-collision-on-chennai-tiruchy-highway-788935,"Padalam, Chennai-Tiruchy NH",village,crash
+12.59660,79.91960,2024-12-26,https://www.dtnext.in/amp/story/news/chennai/man-and-his-2-kids-killed-in-chennai-tiruchy-nh-accident-three-other-family-members-hurt-816780,"near Padalam, Chennai-Tiruchy NH",village,crash
+12.21826,79.65785,2026-04-28,https://www.dtnext.in/amp/story/news/tamilnadu/1-killed-19-hurt-in-tindivanam-road-mishap,"Salavathi near Tindivanam, GST Road",town,crash
+12.51039,79.88288,2026-06-18,https://www.dtnext.in/amp/story/news/tamilnadu/karur-man-killed-18-hurt-in-omnibus-tractor-collision-in-chengalpattu,"Arappedu village near Maduranthakam, Tiruchy-Chennai NH",town,crash
+12.55997,79.91130,2026-07-24,https://www.dtnext.in/amp/story/news/tamilnadu/father-son-among-three-killed-as-lorry-rams-car-in-chengalpattu,"Janakipuram near Madurantakam, Tiruchy-Chennai NH",village,article
+12.40723,79.81732,2026-08-17,https://www.dtnext.in/news/tamilnadu/12-injured-in-accident-on-chennai-tiruchy-national-highway-impacts-traffic-for-hours,"near Acharapakkam, Chennai-Tiruchy NH",village,crash
+12.40723,79.81732,2026-08-18,https://www.dtnext.in/news/tamilnadu/two-killed-5-injured-in-separate-accidents-on-gst-road,"near Acharapakkam, GST Road (bike hit parked lorry)",village,crash
+12.69370,79.96516,2026-08-19,https://www.dtnext.in/news/tamilnadu/two-killed-5-injured-in-separate-accidents-on-gst-road,"Pulipakkam near Chengalpattu, GST Road (bus overturned)",town,crash
+12.67042,79.95858,2026-09-21,https://www.dtnext.in/news/tamilnadu/one-dead-17-hurt-in-lorry-government-bus-collision-on-tiruchy-chennai-nh,"near Palaveli, Chengalpattu, Tiruchy-Chennai NH",village,crash

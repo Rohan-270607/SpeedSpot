@@ -4,6 +4,9 @@ Find coordinates (sends only the place text you type to OpenStreetMap's Nominati
     python add_crash.py --search "Melmaruvathur, Tamil Nadu"
 Add a crash:
     python add_crash.py --lat 12.4299 --lon 79.8316 --date 2025-03-14 --url https://news.example/report
+If the report names only a village or town, say so (and snap the point onto the highway):
+    python add_crash.py --lat 12.40768 --lon 79.81724 --date 2025-03-14 --url https://news.example/report \\
+        --place "near Acharapakkam" --precision village --snap
 Check the file: python add_crash.py --check
 """
 import argparse
@@ -16,10 +19,13 @@ from pathlib import Path
 import requests
 
 import score
+from validate import TIER_RADIUS
 
-FIELDS = ["lat", "lon", "date", "source_url"]
+FIELDS = ["lat", "lon", "date", "source_url", "place", "precision", "date_basis"]
+PRECISIONS = tuple(TIER_RADIUS)
+DATE_BASES = ("crash", "article")
 UA = "SpeedSpot-hackathon/0.1 (road-safety proof of concept)"
-MAX_ROAD_DIST_M = 500
+MAX_ROAD_DIST_M = 500  # for exact locations; place-level rows get their search radius plus this
 
 
 def search(q):
@@ -33,6 +39,25 @@ def search(q):
     for h in hits:
         print(f"{float(h['lat']):.5f}, {float(h['lon']):.5f}  {h['display_name']}")
     print("\nA town-level result is NOT the crash site. Locate the exact spot on a map before adding it.")
+
+
+def snap(lat, lon, osm):
+    """Move a point to the nearest point on the mapped highway (used for place-level locations)."""
+    data = score.load_osm(osm)
+    proj = score.make_proj(data["roads"])
+    p = proj.xy(lat, lon)
+    best = (float("inf"), p)
+    for r in data["roads"]:
+        xy = [proj.xy(*c) for c in r["coords"]]
+        for (ax, ay), (bx, by) in zip(xy, xy[1:]):
+            dx, dy = bx - ax, by - ay
+            L = dx * dx + dy * dy
+            t = 0.0 if L == 0 else max(0.0, min(1.0, ((p[0] - ax) * dx + (p[1] - ay) * dy) / L))
+            q = (ax + t * dx, ay + t * dy)
+            d = math.dist(p, q)
+            if d < best[0]:
+                best = (d, q)
+    return proj.latlon(*best[1])
 
 
 def read(path):
@@ -67,6 +92,10 @@ def problems(row, rows, osm):
             errs.append("date is in the future")
     except (ValueError, KeyError):
         errs.append("date must be YYYY-MM-DD")
+    if (row.get("precision") or "exact") not in PRECISIONS:
+        errs.append(f"precision must be one of {', '.join(PRECISIONS)}")
+    if (row.get("date_basis") or "crash") not in DATE_BASES:
+        errs.append(f"date_basis must be one of {', '.join(DATE_BASES)}")
     if not str(row.get("source_url", "")).startswith(("http://", "https://")):
         errs.append("source_url must be the http(s) link of the news report")
     if any(r["source_url"] == row["source_url"] and r["date"] == row["date"] and
@@ -83,6 +112,10 @@ def main():
     ap.add_argument("--lon")
     ap.add_argument("--date")
     ap.add_argument("--url")
+    ap.add_argument("--place", default="", help="the place name as the report words it")
+    ap.add_argument("--precision", default="exact", help="exact | village | town: how precisely the report places the crash")
+    ap.add_argument("--date-basis", default="crash", help="crash: the crash date is stated or certain; article: only the article date is known")
+    ap.add_argument("--snap", action="store_true", help="move the point to the nearest point on the highway (for village/town rows)")
     ap.add_argument("--force", action="store_true", help="add even if far from the road")
     ap.add_argument("--csv", default="data/crashes.csv")
     ap.add_argument("--osm", default="data/osm.json")
@@ -96,7 +129,8 @@ def main():
             errs, pos = problems(r, rows[: i - 2], a.osm)
             if pos:
                 d, near = road_distance(*pos, a.osm)
-                if d > MAX_ROAD_DIST_M:
+                prec = (r.get("precision") or "exact")
+                if prec in PRECISIONS and d > MAX_ROAD_DIST_M + TIER_RADIUS[prec] - TIER_RADIUS["exact"]:
                     errs.append(f"{d:.0f} m from the road")
             for e in errs:
                 bad += 1
@@ -105,20 +139,26 @@ def main():
         return
     if not (a.lat and a.lon and a.date and a.url):
         sys.exit("Give --lat --lon --date --url (or --search / --check). See the file header.")
-    row = {"lat": a.lat, "lon": a.lon, "date": a.date, "source_url": a.url}
+    row = {"lat": a.lat, "lon": a.lon, "date": a.date, "source_url": a.url, "place": a.place,
+           "precision": a.precision, "date_basis": a.date_basis}
     errs, pos = problems(row, rows, a.osm)
+    if pos and a.snap:
+        slat, slon = snap(*pos, a.osm)
+        print(f"Snapped to the highway: {pos[0]:.5f},{pos[1]:.5f} -> {slat:.5f},{slon:.5f}")
+        row["lat"], row["lon"] = f"{slat:.5f}", f"{slon:.5f}"
+        errs, pos = problems(row, rows, a.osm)
     if pos:
         d, near = road_distance(*pos, a.osm)
         print(f"{d:.0f} m from the road; within 300 m of top-10 spot(s): {near or 'none'}")
-        if d > MAX_ROAD_DIST_M and not a.force:
-            errs.append(f"more than {MAX_ROAD_DIST_M} m from the road (wrong coordinates? use --force if sure)")
+        limit = MAX_ROAD_DIST_M + (0 if a.precision not in PRECISIONS else TIER_RADIUS[a.precision] - TIER_RADIUS["exact"])
+        if d > limit and not a.force:
+            errs.append(f"more than {limit} m from the road (wrong coordinates? use --force if sure)")
     if errs:
         sys.exit("Not added: " + "; ".join(errs))
-    new = not Path(a.csv).exists() or Path(a.csv).stat().st_size == 0
-    with open(a.csv, "a", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=FIELDS)
-        if new:
-            w.writeheader()
+    with open(a.csv, "w", newline="", encoding="utf-8") as f:  # rewrite so an older 4-column file gains the new columns
+        w = csv.DictWriter(f, fieldnames=FIELDS, extrasaction="ignore", restval="")
+        w.writeheader()
+        w.writerows(rows)
         w.writerow(row)
     print(f"Added. {len(rows) + 1} crash row(s) now in {a.csv}.")
 

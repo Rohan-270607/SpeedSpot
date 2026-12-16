@@ -1,6 +1,6 @@
 """Compare real crash locations with the top-10 spots, against a length-based random baseline.
 
-data/crashes.csv columns: lat,lon,date,source_url  (TODO: fill from news reports; never invent rows).
+data/crashes.csv columns: lat,lon,date,source_url[,place,precision,date_basis]  (precision: exact|village|town; never invent rows).
 """
 import argparse
 import csv
@@ -10,6 +10,8 @@ import sys
 import score
 
 RADIUS_M = 300
+# Search radius by how precisely a news report places the crash (exact point / named village / named town).
+TIER_RADIUS = {"exact": RADIUS_M, "village": 1500, "town": 3000}
 
 
 def wilson(k, n, z=1.96):
@@ -39,20 +41,27 @@ def main():
         sys.exit("No spots to validate against.")
     proj = score.make_proj(data["roads"])
     spot_xy = [proj.xy(s["lat"], s["lon"]) for s in top]
-    near = lambda p: any(math.dist(p, q) <= RADIUS_M for q in spot_xy)
-
     pts = score.road_sample_points(data["roads"], proj)
-    baseline = sum(near(p) for p in pts) / len(pts)
 
-    rows = []
+    def near(p, radius):
+        return any(math.dist(p, q) <= radius for q in spot_xy)
+
+    def baseline_at(radius):
+        return sum(near(p, radius) for p in pts) / len(pts)
+
+    rows = []  # (lat, lon, url, precision)
     with open(a.crashes, newline="", encoding="utf-8") as f:
         for r in csv.DictReader(f):
+            prec = (r.get("precision") or "exact").strip().lower()
+            if prec not in TIER_RADIUS:
+                print(f"skipping row with unknown precision {prec!r}: {r}")
+                continue
             try:
-                rows.append((float(r["lat"]), float(r["lon"]), r.get("source_url", "")))
+                rows.append((float(r["lat"]), float(r["lon"]), r.get("source_url", ""), prec))
             except (KeyError, ValueError):
                 print(f"skipping malformed row: {r}")
-    print(f"Top {len(top)} spots, radius {RADIUS_M} m")
-    print(f"Random baseline (share of road length within {RADIUS_M} m of those spots): {baseline:.1%}")
+    print(f"Top {len(top)} spots")
+    print(f"Random baseline (share of road length within {RADIUS_M} m of those spots): {baseline_at(RADIUS_M):.1%}")
     if not rows:
         print("\nTODO: data/crashes.csv has no rows. Fill it from news reports (lat,lon,date,source_url), "
               "then re-run. No crash result can be reported until then.")
@@ -62,20 +71,34 @@ def main():
     if off_road:
         print(f"Warning: {len(off_road)} crash(es) are over 500 m from the road. Check their coordinates "
               "(python add_crash.py --check).")
-    hits = sum(near(proj.xy(la, lo)) for la, lo, _ in rows)
-    share = hits / len(rows)
-    lo_ci, hi_ci = wilson(hits, len(rows))
-    print(f"Crashes: {len(rows)}; within {RADIUS_M} m of a top spot: {hits} ({share:.1%}, 95% CI {lo_ci:.1%} to {hi_ci:.1%})")
-    if baseline:
-        print(f"Lift vs baseline: {share / baseline:.2f}x")
-        print(f"If spots were placed at random ({baseline:.1%} of road length), P(at least {hits} hits) = "
-              f"{binom_p_at_least(hits, len(rows), baseline):.3f}")
-    if len(rows) < 30:
-        print(f"Caution: only {len(rows)} crashes; one crash moves the share by {1 / len(rows):.0%}. "
-              "Treat as anecdotal, not evidence.")
-    print("Note: news-reported crashes skew to fatal/major ones and busy places; this checks the ranking against "
+    for prec, radius in TIER_RADIUS.items():
+        tier = [r for r in rows if r[3] == prec]
+        if not tier:
+            continue
+        baseline = baseline_at(radius)
+        hits = sum(near(proj.xy(r[0], r[1]), radius) for r in tier)
+        share = hits / len(tier)
+        lo_ci, hi_ci = wilson(hits, len(tier))
+        label = "Crashes" if prec == "exact" else f"Crashes located only to a {prec}"
+        print(f"\n[{prec} locations, radius {radius} m] baseline {baseline:.1%} of road length")
+        print(f"{label}: {len(tier)}; within {radius} m of a top spot: {hits} ({share:.1%}, 95% CI {lo_ci:.1%} to {hi_ci:.1%})")
+        if baseline:
+            print(f"Lift vs baseline: {share / baseline:.2f}x")
+            print(f"If spots were placed at random ({baseline:.1%} of road length), P(at least {hits} hits) = "
+                  f"{binom_p_at_least(hits, len(tier), baseline):.3f}")
+        distinct = len({(round(r[0], 4), round(r[1], 4)) for r in tier})
+        if distinct < len(tier):
+            print(f"Only {distinct} distinct locations among these {len(tier)} crashes: several share one point, "
+                  "so the hit count mostly reflects where those few places sit, not independent tests.")
+        if len(tier) < 30:
+            print(f"Caution: only {len(tier)} crashes; one crash moves the share by {1 / len(tier):.0%}. "
+                  "Treat as anecdotal, not evidence.")
+        if prec != "exact":
+            print(f"Coarse check: these crashes are placed at the named {prec}, snapped to the nearest point of the "
+                  f"highway, so a {radius} m radius is used and the baseline is much higher than at {RADIUS_M} m.")
+    print("\nNote: news-reported crashes skew to fatal/major ones and busy places; this checks the ranking against "
           "reported crashes, not against all crashes.")
-    if any(not u for *_, u in rows):
+    if any(not r[2] for r in rows):
         print("Warning: some rows have no source_url.")
 
 

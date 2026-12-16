@@ -13,7 +13,7 @@ Run `python -m streamlit run app.py` and open the **Map & inspect** tab. Numbers
 **1:15 Honesty (25 s).** Show the yellow gap note, then the Ranking tab's *Stable top-5* column. "Only about 4% of the road has any mapped people-place nearby, so this ranks what OSM knows. We also re-scored under 810 different weights and radii: spots #1 and #2 stay on top most of the time; the middle ranks swap, so we don't oversell them."
 
 **1:40 Validation and next step (20 s).** Say one of the two, whichever is true when you present:
-- If `data/crashes.csv` has rows: "Of N news-reported crashes, X% fall within 300 m of the top 10 spots, against a baseline of 8.5% of road length." (read the exact line from `python validate.py`)
+- If `data/crashes.csv` has rows (it has 18 news-reported ones, placed only to a village or town): "We collected 18 news-reported crashes, but reports give a place name, not a point, so we can only run a coarse check: about 45% of village-level crashes fall in the top-10 zones against 38% of road by chance. That is inconclusive, and we say so. A real test needs exact crash locations." (read the exact lines from `python validate.py`)
 - If it is empty: "Next step is checking the ranking against reported crashes. The tool is built (`validate.py`); we are collecting reports."
 Close: "And every crossing an inspector finds goes back into OpenStreetMap, so the next ranking is better."
 
