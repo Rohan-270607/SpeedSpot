@@ -1,0 +1,4 @@
+requests>=2.31
+streamlit>=1.68
+folium>=0.17
+pytest>=8
