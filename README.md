@@ -110,7 +110,7 @@ Run with `--area gst`. Fetched on 2026-12-11 (112 road segments, all `trunk`; `m
 
 ## Demo and pitch links
 - Demo video: TODO
-- Pitch deck: [SpeedSpot pitch deck](https://claude.ai/artifact/PhQ7X96RcRAxoEpRBhAomH) (10 slides; private until shared, so share it before submitting this link)
+- Pitch deck: [SpeedSpot pitch deck (Chennai)](https://claude.ai/artifact/LDiEVm8zFVGm4FFWkAUzXS) (10 slides; private until shared, so share it before submitting this link)
 - Repository / live app: TODO
 
 ## Team
