@@ -109,9 +109,9 @@ Run with `--area gst`. Fetched on 2026-12-11 (112 road segments, all `trunk`; `m
 - Not yet verified on site: nothing in `data/field_checks.csv` yet.
 
 ## Demo and pitch links
-- Demo video: TODO
-- Pitch deck: [SpeedSpot pitch deck (Chennai)](https://claude.ai/artifact/LDiEVm8zFVGm4FFWkAUzXS) (10 slides; private until shared, so share it before submitting this link)
-- Repository / live app: TODO
+- Demo video: [docs/SpeedSpot_demo_film.mp4](docs/SpeedSpot_demo_film.mp4) (1 min 10 s, 1080p: a walkthrough of the real app, with an original soundtrack). Online link: TODO once uploaded.
+- Pitch deck: [docs/SpeedSpot_pitch_deck.pdf](docs/SpeedSpot_pitch_deck.pdf) (10 slides) with [speaker notes](docs/speaker_notes.txt). Online version: [SpeedSpot pitch deck (Chennai)](https://claude.ai/artifact/LDiEVm8zFVGm4FFWkAUzXS) (private until shared, so share it before submitting this link)
+- Repository: [github.com/Rohan-270607/SpeedSpot](https://github.com/Rohan-270607/SpeedSpot). Live app: TODO
 
 ## Team
 Syntax Syndicate:

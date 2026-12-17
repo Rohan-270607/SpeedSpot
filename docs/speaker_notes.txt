@@ -1,0 +1,31 @@
+SpeedSpot pitch deck: speaker notes
+
+Slide 1 (cover)
+We are Syntax Syndicate. SpeedSpot answers one question for a District Road Safety Committee: on fast highways, which places should we inspect first? We built it for the national highways around Chennai, using only open map data.
+
+Slide 2 (problem)
+Around Chennai, national highways carry traffic at 80 km/h past schools, hospitals and bus stops. A committee has limited time and no quick way to see which of these places combine high speed, many people and few safety features. That is the gap we fill.
+
+Slide 3 (how)
+The score has three parts. Exposure counts the people-places near the road. Speed comes from the posted limit, or an assumed limit that the app labels as assumed. Protection halves the score where a crossing, signal or calming is mapped nearby. If nothing is mapped we say not mapped, because the map can be incomplete.
+
+Slide 4 (inspect)
+This is the main screen. The header gives the key figures, and a yellow note warns that only 11 percent of the road has a mapped people-place. The strip shows where spots sit along the highway. The map shows the selected spot with its 150 metre zone, and the list marks tied scores.
+
+Slide 5 (sheet)
+Pick a spot and its sheet breaks the score down into exposure, speed and protection. The strip under it says how stable the rank is, whether the speed was assumed, and whether anyone has checked it on site. Protection rows say not mapped rather than none. Links take you to the places, to directions and to the map editor.
+
+Slide 6 (dossier)
+Each spot has a dossier the inspector can print. It lists the score, a plan of the spot, the places, suggested checks and possible fixes, with blank boxes to fill in on site. Findings go into field_checks.csv and show on the spot card, and any crossing found can be added to OpenStreetMap, so the next ranking is better.
+
+Slide 7 (ranking)
+The ranking tab is the list a committee works through. Each row has the score, the places, the speed with an assumed label, the protection and the field check. The stable top 5 bar shows how often a spot stays in the top five when we change the weights and radii. The sidebar switches to our first pilot on GST Road, can count opposite-direction bus stops once, and offers fake demo data, which the app always flags.
+
+Slide 8 (results)
+On the national highways around Chennai we ranked 87 spots on 292 kilometres. 77 have no protection mapped and 80 use an assumed speed, and only 11 percent of the road has any mapped people-place. The top spot is Urapakkam on GST Road, with two bus stops, a hospital and three schools. The top two are solid in every variant we tried.
+
+Slide 9 (trust)
+We test our own ranking. We re-scored it under 810 versions of the weights and radii: the top two never leave the top five. We also checked it against 15 news-reported crashes. None fell near the top 10, so we do not claim the tool predicts crashes: it ranks where people are exposed to fast traffic. The app states its limits where the numbers appear.
+
+Slide 10 (close)
+Our next step is simple: inspect the top two spots with the dossier, collect black-spot lists with kilometre markers for a stricter check, and put what inspectors find back into OpenStreetMap so the next ranking is better. Thank you. We are Syntax Syndicate.
